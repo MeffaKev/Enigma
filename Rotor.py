@@ -1,5 +1,6 @@
 ENTRY = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
+# Tuple contains (wiring, turnover notch)
 ROTOR_I = ('EKMFLGDQVZNTOWYHXUSPAIBRCJ', 'Q')
 ROTOR_II = ('AJDKSIRUXBLHWTMCQGZNPYFVOE', 'E')
 ROTOR_III = ('BDFHJLCPRTXVZNYEIWGAKMUSQO', 'V')
@@ -7,69 +8,53 @@ ROTOR_IV = ('ESOVPZJAYQUIRHXLNFTGKDCMWB', 'J')
 ROTOR_V = ('VZBRGITYUPSDNHLXAWMJQOFECK', 'Z')
 
 class Rotor:
-
-    __rotor: str
-    __entry: str
-
-    __notch: str
-
-    # TODO: figure out how to incorporate the ring
-    __ring_setting: str
-
-
-    def __init__(self, rotor: tuple, ring_setting: str, initial_position: str):
-        
-        # Set the rotor, the notch, and the entry (alphabet in order)
-        self.__rotor = rotor[0]
-        self.__notch = rotor[1]
-        self.__entry = ENTRY #TODO Come up with a better name
-        
-        # Set the ring setting and the initial position of the rotor
-        self.__ring_setting = ring_setting
- 
-        # Set the rotor based on the initial position
-        self.__set_rotor(ENTRY.find(initial_position))
-
-    def __set_rotor(self, index = 1) -> None:
-        """Used for establishing the initial setting of the rotor at installation, as well as to rotate the rotor each step
+    def __init__(self, rotor_wiring_and_notch: tuple, ring_setting: str, initial_position: str):
+        """Initializes the Enigma rotor.
 
         Args:
-            index (int, optional): Rotates the rotor by the given amount. Defaults to 1.
+            rotor_wiring_and_notch (tuple): (wiring_string, notch_char)
+            ring_setting (str): The Ringstellung letter (A-Z)
+            initial_position (str): The initial position letter (A-Z)
         """
+        self.wiring = rotor_wiring_and_notch[0]
+        self.notch = rotor_wiring_and_notch[1]
+        
+        # Convert letters to 0-25 indices
+        self.ring_setting = ENTRY.find(ring_setting.upper())
+        self.position = ENTRY.find(initial_position.upper())
+        
+        # Build inverse wiring to make left-to-right (backward) lookup O(1)
+        self.inverse_wiring = [""] * 26
+        for i in range(26):
+            forward_char = self.wiring[i]
+            forward_idx = ENTRY.find(forward_char)
+            self.inverse_wiring[forward_idx] = ENTRY[i]
+        self.inverse_wiring = "".join(self.inverse_wiring)
 
-        self.__rotor = self.__rotor[index:] + self.__rotor[:index]
-        self.__entry = self.__entry[index:] + self.__entry[:index]
+    def forward(self, char_idx: int) -> int:
+        """Right-to-left mapping. Takes index (0-25) and returns index (0-25)."""
+        shift = (self.position - self.ring_setting) % 26
+        entered_idx = (char_idx + shift) % 26
+        out_char = self.wiring[entered_idx]
+        out_idx = ENTRY.find(out_char)
+        return (out_idx - shift) % 26
 
-    def right_to_left(self, letter: str) -> str: #TODO better name for the right to left function
+    def backward(self, char_idx: int) -> int:
+        """Left-to-right mapping. Takes index (0-25) and returns index (0-25)."""
+        shift = (self.position - self.ring_setting) % 26
+        entered_idx = (char_idx + shift) % 26
+        in_char = self.inverse_wiring[entered_idx]
+        in_idx = ENTRY.find(in_char)
+        return (in_idx - shift) % 26
 
-        # The enigma machine rotates the rotor first when the button is clicked
-        self.rotate()
+    def step(self) -> None:
+        """Advances the rotor by one position."""
+        self.position = (self.position + 1) % 26
 
-        # Get the index of the letter coming in (ie A = 0, B = 2, etc)
-        keyboard_index = ENTRY.find(letter)
+    def is_at_notch(self) -> bool:
+        """Checks if the rotor's window letter is at the turnover notch."""
+        return ENTRY[self.position] == self.notch
 
-        # Find the rotor letter 
-        inner_letter = self.__rotor[keyboard_index]
-
-        # Get the index of the rotor letter based on it's internal order
-        rotor_index = self.__entry.find(inner_letter)
-
-        # Return the letter that is at the index of the rotor letter in the actual alphabet
-        return ENTRY[rotor_index]
-
-    # TODO combine rotate function and set rotor functions
-    def rotate(self):
-
-        self.__set_rotor()
-
-
-if __name__ == "__main__":
-    r = Rotor(ROTOR_I, "A", "L")
-    
-    for _ in range(5):
-        print(r.right_to_left("A"))
-
-
-    
-
-    
+    def get_window_letter(self) -> str:
+        """Returns the letter currently showing in the rotor's window."""
+        return ENTRY[self.position]
